@@ -11,6 +11,33 @@ Drop in a picture and see what is hidden in it, in plain words. It does the work
 - Random-looking keys (such as `AKIA...`) hidden more than one bit deep are listed as "weak" in the hidden-bit table and do not raise an alarm, because smooth photos produce similar text by chance.
 - steghide data locked with an uncommon password leaves no reliable sign. Of steghide's ciphers, only AES-128 and "none" can be opened.
 
+## Where did this picture come from?
+
+PixelSleuth separates **proof** from **clues**.
+
+- **Proof:** Content Credentials (C2PA). It checks the signature, every signed part, the match with the picture, the trusted timestamp and the certificate chain, all offline. The official C2PA trust list and the older, frozen one are built in and are reported separately.
+- **Clues:** AI labels and generator settings, invisible watermarks written by the open-source `invisible-watermark` library (Stable Diffusion, SDXL, FLUX), whether camera details agree with each other and with the built-in preview, traces of an earlier JPEG save, editing programs, and stamps left by websites.
+- **X-ray views** show re-save differences, grain, edges, lowest bits and colour. They never affect the result.
+
+What it can't do:
+
+- It doesn't judge from how a picture looks. With no evidence left in the file, the answer is "can't tell".
+- It can't read SynthID and similar private watermarks. It only reports them when a signed record mentions them.
+- Invisible watermarks are usually lost when a picture is saved as a JPEG at quality 80 or below.
+- An earlier JPEG save is found only when the later save used a higher quality, and can be missed in small or very smooth pictures.
+- It can't check signatures on some file types that use partial or streamed protection. It says so when that happens.
+- A valid signature shows who signed a file and that it hasn't changed. It doesn't show that the scene was genuine.
+
+### Match to a camera
+
+Give it 20 to 50 original photos from one camera and it learns the sensor's flaw pattern (PRNU), then scores other pictures against it. 60 or more counts as a match. So far it has been measured only on simulated cameras: with 30 known photos, 20/20 originals matched, 18/20 pictures shrunk to 75% matched, and none of 360 wrong-camera comparisons did (highest score 24). Recent phones process photos heavily, and two of the same model can look alike, so check a second phone of that model where it matters. No match proves nothing.
+
+### Why there is no "looks like AI" score
+
+It was tried. Sensor pattern, grain against brightness, hidden frequencies and colour grain were measured on 84 AI pictures from 19 generators and 68 real ones, and always judged on generators the test hadn't seen. Once both groups were cropped and re-saved the same way, the result was no better than a coin toss (AUC 0.47 to 0.52). Guessing from file type and size alone scored 0.86, which is how a careless test can look good.
+
+The certificate lists are in `trust/`. They change over time, so refresh them now and then.
+
 ## Licence and credits
 
 GPL-2.0-or-later (see LICENSE), because the steghide part is based on steghide's GPL source. Signature data (`data/`) and behaviour from binwalk (MIT, notice in `data-LICENSE-binwalk.txt`); pixel-scan behaviour from zsteg (MIT).

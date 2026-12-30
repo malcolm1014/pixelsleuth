@@ -188,3 +188,35 @@ textarea#hideMsg{font-family:Geist Mono,monospace;font-size:13.5px;resize:vertic
 
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;font-size:14px;font-weight:500;box-shadow:0 8px 30px rgba(0,0,0,.4);z-index:9}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* where it came from */
+.sec{font-size:13px;text-transform:uppercase;letter-spacing:.07em;color:var(--dim);font-weight:600;margin:22px 0 10px}
+.sec+#findings{margin-top:0}
+.ocard{--k:var(--faint);background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--k);border-radius:10px;padding:16px 18px}
+.k-ai,.k-ai-part{--k:var(--blue)}.k-camera,.k-signed{--k:var(--green)}.k-tampered{--k:var(--orange)}.k-changed,.k-edited{--k:var(--amber)}
+.ocard h3{font-size:20px;letter-spacing:-.01em;margin:9px 0 5px}
+.ocard>p{margin:0;max-width:70ch}
+.sure,.w{font-size:12px;font-weight:600;padding:3px 8px;border-radius:5px;background:var(--panel2);color:var(--dim);white-space:nowrap}
+.s-proven,.w-proof{background:color-mix(in srgb,var(--green) 20%,transparent);color:var(--green)}
+.s-strong,.w-strong{color:var(--ink);background:color-mix(in srgb,var(--ink) 14%,transparent)}
+.why{border-top:1px solid var(--line);margin-top:14px;padding-top:11px}
+.why summary{cursor:pointer;font-weight:600;font-size:14.5px;min-height:28px}
+.why h4{font-size:13px;color:var(--dim);margin:13px 0 3px}
+.why ul,.steps{list-style:none;margin:0;padding:0}
+.why li{display:grid;grid-template-columns:88px 1fr;gap:12px;padding:9px 0;align-items:start}
+.why li .w{text-align:center;padding:3px 4px}
+.why li p{margin:2px 0 0;color:var(--dim);font-size:14px}
+.why li .t{font-family:Geist Mono,monospace;font-size:11.5px;color:var(--faint);overflow-wrap:anywhere}
+.why .steps{margin:10px 0 0 5px;border-left:2px solid var(--line2)}
+.why .steps li{display:block;padding:0 0 14px 18px;position:relative}
+.steps li::before{content:"";position:absolute;left:-6px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--faint)}
+.steps li.signed::before{background:var(--green)}
+.steps .d,.steps .by{display:block;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+.thumbs{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+.thumbs figure{margin:0;width:150px}.thumbs img{width:100%;border-radius:6px;border:1px solid var(--line);display:block}
+.thumbs figcaption{font-size:12px;color:var(--dim);margin-top:4px;overflow-wrap:anywhere}
+@media(max-width:480px){.why li{grid-template-columns:1fr;gap:5px}.why li .w{justify-self:start;padding:3px 8px}}
+.xrow{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.xrow .on{border-color:var(--orange);color:var(--orange)}
+.xwrap{background:var(--panel2);border:1px solid var(--line);border-radius:8px;overflow:auto;margin:10px 0;text-align:center}
+.xwrap canvas{max-width:100%;height:auto;display:block;margin:auto}
+#camOut .ocard{margin-top:12px}#camOut .ocard h3{font-size:16px;text-transform:none;overflow-wrap:anywhere}#tab-camera h4{font-size:15px;margin:0 0 6px}#camGo{margin-top:16px}

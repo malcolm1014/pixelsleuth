@@ -26,6 +26,15 @@
           let [cover, im] = asCover(bytes), cap = 0, err = null; const format = XR.parseImage(bytes).format; try { cap = XR.steghideCapacity(cover, im); } catch (x) { err = x.message; } send(true, { cap, err, format });
         } else if (cmd === 'embed') {
           const [cover, im] = asCover(bytes); const r = await XR.steghideEmbed(cover, im, password, payName, payload); send(true, { file: r.file, changed: r.changed, format: im.format }, [r.file.buffer]);
+        } else if (cmd === 'camsize') {
+          const im = XR.parseImage(bytes); let e = null; try { e = im.exif && XR.readExif(bytes, im.exif); } catch (x) { } send(true, { w: im.width, h: im.height, format: im.format, model: e && [e.make, e.model].filter(Boolean).join(' ') || '' });
+        } else if (cmd === 'camreset') { self.cam = { sum: XR.sensorSum(), print: null, w: 0, h: 0 }; send(true, {});
+        } else if (cmd === 'camadd') {
+          const im = XR.parseImage(bytes), z = XR.sensorNoise(bytes, im), c = self.cam; if (!c.sum.n) { c.w = im.width; c.h = im.height; } XR.sensorAdd(c.sum, z); c.print = null; send(true, { clipped: z.clipped });
+        } else if (cmd === 'camtest') {
+          /* own: this file is one of the reference photos, so take it out first or it would match itself */
+          const c = self.cam, z = XR.sensorNoise(bytes, XR.parseImage(bytes), c.w, c.h); let print; if (e.data.own) { XR.sensorAdd(c.sum, z, -1); print = XR.sensorPrint(c.sum); XR.sensorAdd(c.sum, z); } else print = c.print || (c.print = XR.sensorPrint(c.sum)); const r = XR.sensorScore(print, z); send(true, { ...r, w: z.w, h: z.h, clipped: z.clipped });
+        } else if (cmd === 'camdrop') { const c = self.cam; XR.sensorAdd(c.sum, XR.sensorNoise(bytes, XR.parseImage(bytes), c.w, c.h), -1); c.print = null; send(true, {});
         } else if (cmd === 'reporttext') {
           send(true, { text: XR.reportText(e.data.report) });
         }
@@ -39,7 +48,7 @@
   const call = (cmd, payload, onProgress, transfer) => new Promise((resolve, reject) => { const id = nextId++; pending.set(id, { resolve, reject, onProgress }); worker.postMessage({ cmd, id, ...payload }, transfer || []); });
 
   /* ---- tabs ---- */
-  $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.tab; [...$('tabs').children].forEach(x => x.classList.toggle('on', x === b)); for (const n of ['inspect', 'hide', 'about']) $('tab-' + n).hidden = n !== t; });
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.tab; [...$('tabs').children].forEach(x => x.classList.toggle('on', x === b)); for (const n of ['inspect', 'camera', 'hide', 'about']) $('tab-' + n).hidden = n !== t; });
 
   /* ---- file intake ---- */
   const drop = $('drop');
@@ -132,6 +141,8 @@
     const v = r.verdict, vb = $('verdict'); vb.className = 'verdict v' + v.level;
     vb.innerHTML = `<div class="vicon">${LVL[v.level]}</div><div><h2>${esc(v.title)}</h2><p>${esc(v.text)}</p></div>`;
 
+    renderOrigin(r); resetXray();
+
     /* findings */
     $('findings').innerHTML = r.findings.map(f => {
       let h = `<div class="finding l${f.level}"><div class="fhead"><span class="badge b${f.level}">${f.level === 3 ? 'found' : f.level === 2 ? 'check' : 'note'}</span><h3>${esc(f.title)}</h3></div><p class="means">${esc(f.means)}</p>`;
@@ -165,6 +176,51 @@
     for (let o = 0; o < n; o += 16) { let hex = '', asc = ''; for (let i = 0; i < 16; i++) { if (o + i < n) { const c = b[o + i]; hex += c.toString(16).padStart(2, '0') + ' '; asc += c >= 32 && c < 127 ? String.fromCharCode(c) : '.'; } else hex += '   '; } L.push(o.toString(16).padStart(6, '0') + '  ' + hex + ' ' + asc); }
     if (b.length > max) L.push('… ' + (b.length - max) + ' more bytes'); return L.join('\n');
   }
+
+  /* where it came from */
+  let thumbURLs = [];
+  function renderOrigin(r) {
+    const o = r.origin, box = $('origin'); thumbURLs.forEach(u => URL.revokeObjectURL(u)); thumbURLs = []; box.hidden = !o; if (!o) return;
+    const W = { proof: 'proof', strong: 'strong clue', some: 'clue', weak: 'weak clue' }, G = [['proof', 'Signature'], ['warn', 'Warning signs'], ['ai', 'Points to AI'], ['camera', 'Points to a camera'], ['edited', 'Changed or re-saved'], ['travel', 'How it travelled'], ['screen', 'Screenshot'], ['neutral', 'Signed record'], ['hint', 'Doesn’t count either way'], ['missing', 'Missing']];
+    const SURE = { proven: 'Proven', strong: 'Strong evidence', some: 'Some evidence', none: 'No evidence' };
+    let h = `<h2 class="sec">Where did this come from?</h2><div class="ocard k-${o.verdict.kind}"><span class="sure s-${o.verdict.sure}">${SURE[o.verdict.sure]}</span><h3>${esc(o.verdict.title)}</h3><p>${esc(o.verdict.text)}</p>`;
+    if (o.evidence.length) h += `<details class="why" open><summary>Why it says that</summary>${G.map(([k, t]) => { const l = o.evidence.filter(e => e.side === k); return l.length ? `<h4>${t}</h4><ul>${l.map(e => `<li><span class="w w-${e.weight}">${W[e.weight]}</span><div><strong>${esc(e.title)}</strong><p>${esc(e.means)}</p>${e.tech ? `<p class="t">${esc(e.tech)}</p>` : ''}</div></li>`).join('')}</ul>` : ''; }).join('')}</details>`;
+    if (o.steps.length) h += `<details class="why"${o.steps.length > 1 ? ' open' : ''}><summary>Its history, oldest first</summary><ol class="steps">${o.steps.map(s => `<li class="${s.sure}"><span class="d">${esc(s.when || 'Date unknown')}</span><strong>${esc(s.what)}</strong>${s.by ? `<span class="by">${esc(s.by)}</span>` : ''}<span class="by">${s.sure === 'signed' ? 'Backed by a valid signature' : 'Written in the file, not proven'}</span></li>`).join('')}</ol></details>`;
+    const th = o.credentials && o.credentials.thumbs || []; if (th.length) h += `<details class="why"><summary>Earlier versions stored in the signed record (${th.length})</summary><p class="hint">Small copies kept by the programs that signed it. Compare them with the picture to see what changed.</p><div class="thumbs">${th.map((t, i) => { const b = currentBlobs[t.blob]; if (!b) return ''; const u = URL.createObjectURL(new Blob([b.bytes], { type: /png/.test(t.mime) ? 'image/png' : 'image/jpeg' })); thumbURLs.push(u); return `<figure><img src="${u}" alt="earlier version ${i + 1}"><figcaption>${esc(t.from || 'Earlier version')}</figcaption></figure>`; }).join('')}</div></details>`;
+    box.innerHTML = h + '</div>';
+  }
+
+  /* X-ray views: pictures of what the eye can’t see. They never change the verdict. */
+  const VIEWS = {
+    save: ['Re-save test', 'Saves the picture again as a JPEG and shows what changes. Parts that were added later can glow differently from their surroundings.', 'Edges, text and bright detail always glow. Only a difference between two similar areas means anything. This view says little about PNGs or pictures saved many times.'],
+    noise: ['Grain', 'Removes the picture and leaves only the fine grain. A camera’s grain is spread evenly, so a pasted or retouched patch can look smoother or rougher.', 'Blurred backgrounds, dark areas and phone noise reduction also look smooth.'],
+    light: ['Light and edges', 'Colours show which way the brightness changes. Lighting that points in different directions, or a sharp outline around one object, can reveal a cut-out.', 'Real scenes often have several lights.'],
+    bits: ['Smallest details', 'Shows only the lowest bit of each colour. It should look like random static. Clear blocks, bands or a picture here can mean hidden data.', 'Flat or overexposed areas and drawings show patterns naturally.'],
+    colour: ['Colour only', 'Removes brightness and boosts colour. Patched or painted areas can stand out as a different tint or blockier.', 'JPEG stores colour coarsely, so some blockiness is normal.'] };
+  let xImg = null, xView = 'save', xRun = 0;
+  $('xtabs').innerHTML = Object.entries(VIEWS).map(([k, v]) => `<button class="btn ghost sm" data-x="${k}">${v[0]}</button>`).join('');
+  const resetXray = () => { xImg = null; xRun++; $('moreXray').open = false; const c = $('xcanvas'); c.width = c.height = 0; };
+  const pixelsOf = (src, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0, w, h); return [g.getImageData(0, 0, w, h), c]; };
+  async function drawXray() {
+    const run = ++xRun, v = VIEWS[xView]; [...$('xtabs').children].forEach(b => { const on = b.dataset.x === xView; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); $('xwhat').textContent = v[1]; $('xnote').textContent = 'Working…';
+    try {
+      if (!xImg) { const bmp = await createImageBitmap(new Blob([currentBytes])); if (run !== xRun) return; const k = Math.min(1, Math.sqrt(4e6 / (bmp.width * bmp.height))), w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k)), [px, canvas] = pixelsOf(bmp, w, h); xImg = { px, canvas, w, h, small: k < 1 }; }
+      const { px, canvas, w, h, small } = xImg, p = px.data, out = new ImageData(w, h), o = out.data; let other = null;
+      if (xView === 'save') { const b = await new Promise(ok => canvas.toBlob(ok, 'image/jpeg', .9)); other = pixelsOf(await createImageBitmap(b), w, h)[0].data; if (run !== xRun) return; }
+      const L = i => .299 * p[i] + .587 * p[i + 1] + .114 * p[i + 2];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4, l = x ? i - 4 : i, r = x < w - 1 ? i + 4 : i, u = y ? i - w * 4 : i, d = y < h - 1 ? i + w * 4 : i; o[i + 3] = 255;
+        if (xView === 'save') for (let c = 0; c < 3; c++) o[i + c] = Math.abs(p[i + c] - other[i + c]) * 14;
+        else if (xView === 'noise') for (let c = 0; c < 3; c++) o[i + c] = 128 + (p[i + c] - (p[l + c] + p[r + c] + p[u + c] + p[d + c]) / 4) * 9;
+        else if (xView === 'light') { const gx = L(r) - L(l), gy = L(d) - L(u); o[i] = 128 + gx * 3; o[i + 1] = 128 + gy * 3; o[i + 2] = 60 + Math.hypot(gx, gy) * 4; }
+        else if (xView === 'bits') for (let c = 0; c < 3; c++) o[i + c] = (p[i + c] & 1) * 255;
+        else { const g = L(i); for (let c = 0; c < 3; c++) o[i + c] = 128 + (p[i + c] - g) * 3; }
+      }
+      const cv = $('xcanvas'); cv.width = w; cv.height = h; cv.getContext('2d').putImageData(out, 0, 0); $('xnote').textContent = 'Be careful: ' + v[2] + (small ? ' This large picture was shrunk to draw the view, which hides some detail.' : '') + ' Use these views to decide where to look closer. They don’t prove anything on their own.';
+    } catch (e) { if (run === xRun) $('xnote').textContent = 'This browser can’t draw this picture, so the X-ray views aren’t available for it.'; }
+  }
+  $('xtabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { xView = b.dataset.x; drawXray(); } });
+  $('moreXray').addEventListener('toggle', () => { if ($('moreXray').open) drawXray(); });
 
   /* strings */
   let allStrings = [];
@@ -237,6 +293,32 @@
   /* copy / save report */
   $('copy').onclick = async () => { const d = await call('reporttext', { report: currentReport }); try { await navigator.clipboard.writeText(d.text); toast('Report copied to clipboard'); } catch (e) { toast('Could not copy — use Save instead'); } };
   $('saveReport').onclick = async () => { const d = await call('reporttext', { report: currentReport }); saveBytes(new TextEncoder().encode(d.text), (currentName || 'report') + '.pixelsleuth.txt'); };
+
+  /* ---- MATCH TO A CAMERA tab ---- */
+  let camRefs = [], camAsk = [], camBusy = false;
+  const camReady = () => { $('camGo').disabled = camBusy || camRefs.length < 10 || !camAsk.length; $('camRefInfo').textContent = camRefs.length ? `${camRefs.length} chosen.${camRefs.length < 10 ? ' At least 10 are needed.' : camRefs.length < 20 ? ' It can run, but 20 or more gives a firmer answer.' : ''}` : ''; $('camAskInfo').textContent = camAsk.length ? `${camAsk.length} chosen.` : ''; };
+  $('camRefPick').onclick = () => $('camRefs').click(); $('camAskPick').onclick = () => $('camAsk').click();
+  $('camRefs').onchange = e => { camRefs = [...e.target.files].slice(0, 60); camReady(); }; $('camAsk').onchange = e => { camAsk = [...e.target.files].slice(0, 40); camReady(); };
+  $('camGo').onclick = async () => {
+    camBusy = true; camReady(); $('camWork').hidden = false; $('camOut').innerHTML = ''; const refs = camRefs.slice(), ask = camAsk.slice(), total = refs.length * 3 + ask.length; let done = 0;
+    const tick = t => { $('camFill').style.width = Math.round(++done / total * 100) + '%'; $('camText').textContent = t; }, read = async f => new Uint8Array(await f.arrayBuffer()), id = async b => crypto.subtle ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].join() : b.length + ':' + b.slice(-64).join();
+    try {
+      await call('camreset', {}); const list = [], out = [], left = [];
+      for (const f of refs) { tick('Reading the known photos…'); const b = await read(f), key = await id(b); if (list.some(x => x.key === key)) { left.push([f.name, 'It’s the same file as another one.']); continue; } try { list.push({ f, key, ...await call('camsize', { bytes: b }) }); } catch (x) { left.push([f.name, 'It couldn’t be opened.']); } }
+      const count = {}; list.forEach(x => count[x.w + 'x' + x.h] = (count[x.w + 'x' + x.h] || 0) + 1); const size = Object.entries(count).sort((a, b) => b[1] - a[1])[0], good = []; done = refs.length;
+      for (const x of list) { tick('Learning the sensor’s pattern…'); if (x.w + 'x' + x.h !== size[0]) { left.push([x.f.name, `It’s ${x.w} × ${x.h}, a different size from most of the others.`]); continue; } try { await call('camadd', { bytes: await read(x.f) }); good.push(x); } catch (er) { left.push([x.f.name, er.message]); } }
+      if (good.length < 10) throw Error(`Only ${good.length} of the known photos could be used, and it needs at least 10 of the same size.`); done = refs.length * 2;
+      for (const x of good) { tick('Checking that the known photos match each other…'); x.score = (await call('camtest', { bytes: await read(x.f), own: true })).score; }
+      const odd = good.filter(x => x.score < 25), fit = good.length - odd.length, sound = fit >= 8 && fit >= good.length * .6;
+      if (sound) for (const x of odd) { await call('camdrop', { bytes: await read(x.f) }); left.push([x.f.name, 'Its pattern doesn’t match the others, so it was left out. It may be edited or from another camera.']); } done = refs.length * 3;
+      if (sound) for (const f of ask) { tick('Comparing the pictures…'); try { const b = await read(f), key = await id(b), own = good.find(x => x.key === key && !odd.includes(x)), r = await call('camtest', { bytes: b, own: !!own }); out.push({ name: f.name, own: !!own, resized: r.w + 'x' + r.h !== size[0], ...r }); } catch (x) { out.push({ name: f.name, error: x.message }); } }
+      const models = [...new Set(good.map(x => x.model).filter(Boolean))]; let h = '';
+      if (!sound) h = `<div class="ocard k-changed"><h3>These known photos don’t share a clear pattern</h3><p>Only ${fit} of ${good.length} match the rest, so there’s nothing reliable to compare with and no picture was checked. The photos may be edited, sent through an app, from more than one camera, or processed too heavily by the phone. Try originals of plain, bright scenes.</p></div>`;
+      else h = `<p class="hint">Built from ${fit} photos of ${size[0].replace('x', ' × ')} pixels${models.length ? ` (${esc(models.join(', '))})` : ''}. When each was tested against the rest, all ${fit} matched.${models.length > 1 ? ' <strong>The details name more than one camera model, so check your photos.</strong>' : ''}</p>` + out.map(r => { if (r.error) return `<div class="ocard"><h3>${esc(r.name)}</h3><p>${esc(r.error)}</p></div>`; const y = r.score >= 60, m = !y && r.score >= 25; return `<div class="ocard ${y ? 'k-camera' : m ? 'k-changed' : ''}"><span class="sure ${y ? 's-proven' : ''}">${y ? 'Strong match' : m ? 'Unclear' : 'No match found'}</span><h3>${esc(r.name)}</h3><p>${y ? 'Its hidden pattern fits this camera. That’s strong evidence the same camera took it. If another phone of the same model could be involved, test photos from that one too.' : m ? 'There’s a faint likeness, but not enough to rely on. Try the original file or add more known photos.' : 'The pattern wasn’t found. Either another camera took it, or editing, zooming, resizing or re-saving wiped the pattern out. It doesn’t mean the picture is AI.'}${r.own ? ' This file is also one of the known photos, so it was compared with the others only.' : ''}${r.resized ? ` It’s ${r.w} × ${r.h}, so it was stretched to the camera’s full size first. That only works if it wasn’t cropped.` : ''}</p><p class="hint">Score ${r.score.toFixed(0)}. 60 or more counts as a match.</p></div>`; }).join('');
+      if (left.length) h += `<details class="why"><summary>${left.length} known photo${left.length > 1 ? 's' : ''} left out</summary><ul>${left.map(([n, w]) => `<li style="display:block"><strong>${esc(n)}</strong><p>${esc(w)}</p></li>`).join('')}</ul></details>`; $('camOut').innerHTML = h;
+    } catch (x) { $('camOut').innerHTML = `<div class="ocard k-changed"><h3>It couldn’t compare them</h3><p>${esc(x.message)}</p></div>`; }
+    $('camWork').hidden = true; camBusy = false; camReady();
+  };
 
   /* ---- HIDE tab ---- */
   let hideCover = null, hideCoverName = '', hidePayload = null, hidePayloadName = '';

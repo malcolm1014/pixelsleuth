@@ -15,9 +15,10 @@
       <h1>PixelSleuth</h1>
       <span class="tag">image forensics</span>
     </div>
-    <p class="lede">Drop in a picture. It looks for files hidden inside it, messages buried in the pixels, and personal details you might not want to share — and explains everything in plain words. Nothing leaves your computer.</p>
+    <p class="lede">Drop in a picture. It looks for signs of where it came from, files hidden inside it, messages buried in the pixels, and personal details you might not want to share, and explains everything in plain words. Nothing leaves your computer.</p>
     <nav class="tabs" id="tabs">
       <button data-tab="inspect" class="on">Inspect a picture</button>
+      <button data-tab="camera">Match to a camera</button>
       <button data-tab="hide">Hide a message</button>
       <button data-tab="about">How it works</button>
     </nav>
@@ -45,6 +46,8 @@
       <div class="layout">
         <div class="col-main">
           <div id="verdict" class="verdict"></div>
+          <section id="origin" class="origin" aria-label="Where did this come from?"></section>
+          <h2 class="sec">What’s inside the file</h2>
           <div id="findings"></div>
         </div>
         <aside class="col-side">
@@ -56,6 +59,13 @@
           </div>
         </aside>
       </div>
+
+      <details class="more" id="moreXray"><summary>X-ray views — see how the picture was put together</summary>
+        <div class="xrow" id="xtabs" role="group" aria-label="Choose a view"></div>
+        <p id="xwhat" class="hint"></p>
+        <div class="xwrap"><canvas id="xcanvas" aria-label="X-ray view of the picture"></canvas></div>
+        <p id="xnote" class="hint"></p>
+      </details>
 
       <details class="more" id="moreStrings"><summary>Readable text in the file <span id="strCount" class="count"></span></summary>
         <div class="toolrow"><input id="strFilter" placeholder="Filter text…" aria-label="Filter text"><label class="mini"><input type="checkbox" id="strAll">show short &amp; repetitive</label></div>
@@ -88,6 +98,31 @@
         <p class="hint">Tall bars mean compressed or encrypted data. A photo is usually busy; a sudden tall patch can mean something is hidden.</p>
         <canvas id="entropy" height="90"></canvas>
       </details>
+    </div>
+  </section>
+
+  <!-- CAMERA -->
+  <section id="tab-camera" hidden>
+    <div class="panel wide">
+      <h3>Did this camera take this picture?</h3>
+      <p class="hint">Every camera sensor has tiny flaws that leave the same faint pattern in each photo, a bit like marks on a bullet. Give it photos you know came from one camera, then the picture in question.</p>
+      <div class="hidegrid">
+        <div>
+          <h4>1. Photos from the known camera</h4>
+          <p class="hint">Use 20 to 50 originals copied straight from the phone or camera, all the same size. Plain, bright scenes such as sky or walls work best. Avoid screenshots, zoomed or edited photos, and copies sent through apps.</p>
+          <button id="camRefPick" class="btn ghost">Choose photos…</button><input type="file" id="camRefs" accept="image/*" multiple hidden>
+          <p id="camRefInfo" class="hint"></p>
+        </div>
+        <div>
+          <h4>2. Pictures to check</h4>
+          <p class="hint">One or more. The original file gives the best answer. A shrunken or re-saved copy may still work, but often won’t.</p>
+          <button id="camAskPick" class="btn ghost">Choose pictures…</button><input type="file" id="camAsk" accept="image/*" multiple hidden>
+          <p id="camAskInfo" class="hint"></p>
+        </div>
+      </div>
+      <button id="camGo" class="btn" disabled>Compare them</button>
+      <div id="camWork" class="work" hidden><div class="bar"><div id="camFill"></div></div><p id="camText"></p></div>
+      <div id="camOut"></div>
     </div>
   </section>
 
@@ -127,6 +162,13 @@
         <div><h4>Bits in the pixels</h4><p>A message can be hidden by nudging pixel colours by one shade. It reads those lowest bits in every combination and looks for text, files or known tools. This is what <em>zsteg</em> does.</p></div>
         <div><h4>Password-locked data</h4><p>The program <em>steghide</em> hides files and locks them with a password. PixelSleuth detects its work and tries a list of common passwords, and can hide messages the same way.</p></div>
       </div>
+      <h3>Where a picture came from</h3>
+      <p>Some cameras and AI tools sign the pictures they make, using a system called Content Credentials. PixelSleuth checks that signature, checks the picture still matches it, and checks the signer against the official trust list. That is the only thing it calls <strong>proof</strong>.</p>
+      <p>Everything else is a clue, and each one is marked strong or weak: labels and settings left by AI tools, invisible watermarks from Stable Diffusion and FLUX, camera details that do or don’t fit together, traces of earlier saves, and stamps left by websites.</p>
+      <p><strong>“Can’t tell” is a real answer.</strong> Websites and messaging apps strip this evidence from almost everything. PixelSleuth doesn’t guess from how a picture looks, because that gets real photos wrongly called fake.</p>
+      <p><strong>A real photo can still mislead.</strong> A signature shows who made a file and that it hasn’t changed. It can’t show that the scene was genuine or the caption is true.</p>
+      <h3>Matching a picture to a camera</h3>
+      <p>The “Match to a camera” tab compares sensor flaws, a method used in forensic labs. A strong match is good evidence, not certainty: recent phones process photos so heavily that two phones of the same model can sometimes look alike. <strong>No match doesn’t mean a picture is AI, or that the camera didn’t take it</strong>, because editing, zooming, stabilising and re-saving can all wipe the pattern out.</p>
       <h3>Two honest limits</h3>
       <p><strong>No alarm isn’t proof.</strong> A small, well-encrypted message can leave almost no trace. If something matters, don’t rely on any single tool.</p>
       <p><strong>A found pattern isn’t always a secret.</strong> Heavy editing, resizing and ordinary phone features can trip the pixel checks. Each finding says how sure it is; read the ones marked “maybe” with judgement.</p>
