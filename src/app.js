@@ -289,7 +289,7 @@
     $('moreExif').hidden = !G.length && !r.xmp;
   }
   function renderTech(r) {
-    $('hashes').querySelector('tbody').innerHTML = Object.entries(r.hashes).filter(([, v]) => v).map(([k, v]) => `<tr><td class="k">${k}</td><td class="v" style="font-family:Geist Mono,monospace;font-size:12px">${v}</td></tr>`).join('');
+    $('hashes').querySelector('tbody').innerHTML = Object.entries(r.hashes).filter(([, v]) => v).map(([k, v]) => `<tr><td class="k">${k}</td><td class="v" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px">${v}</td></tr>`).join('');
     const cv = $('entropy'), ctx = cv.getContext('2d'), draw = () => {
       const W = cv.clientWidth, H = 90, dpr = devicePixelRatio || 1; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       const vals = r.entropy.values, n = vals.length, bw = W / n, col = getComputedStyle(document.documentElement).getPropertyValue('--orange');
