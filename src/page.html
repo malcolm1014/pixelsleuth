@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>PixelSleuth</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="claude:search" content="PixelSleuth is a drag-and-drop tool that inspects an image for hidden files, secret messages and personal details, explained in plain language anyone can follow. It combines the jobs of the command-line tools binwalk, zsteg and steghide: it finds files tucked inside or after a picture, reads data hidden in the lowest bits of the pixels, tries common steghide passwords, and lists camera, GPS and editing metadata. Everything runs in your browser; the picture is never uploaded. A steganography and image forensics analyzer.">
+<meta name="claude:search" content="PixelSleuth is a drag-and-drop tool that inspects an image for hidden files, secret messages and personal details, explained in plain language anyone can follow. It combines the jobs of the command-line tools binwalk, zsteg and steghide: it finds files tucked inside or after a picture, reads data hidden in the lowest bits of the pixels, tries common steghide passwords, and lists camera, GPS and editing metadata. It also checks for signs of AI and can stamp a picture as AI-made. Everything runs in your browser; the picture is never uploaded. A steganography and image forensics analyzer.">
 <style>/*STYLE*/</style>
 </head>
 <body>
@@ -20,6 +20,7 @@
       <button data-tab="inspect" class="on">Inspect a picture</button>
       <button data-tab="camera">Match to a camera</button>
       <button data-tab="hide">Hide a message</button>
+      <button data-tab="mark">Mark as AI</button>
       <button data-tab="about">How it works</button>
     </nav>
   </div>
@@ -87,8 +88,8 @@
         <div id="stegbox"></div>
       </details>
 
-      <details class="more" id="moreExif"><summary>All camera &amp; editing details</summary>
-        <div class="scroll"><table id="exif" class="facts"><tbody></tbody></table></div>
+      <details class="more" id="moreExif"><summary>Every detail stored in the file</summary>
+        <div id="exif"></div>
         <div id="xmpbox"></div>
       </details>
 
@@ -149,6 +150,29 @@
           <p id="hideOut" class="hint"></p>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- MARK -->
+  <section id="tab-mark" hidden>
+    <div class="panel wide">
+      <h3>Mark a picture as AI</h3>
+      <p class="hint">Adds a stamp people can see, and the standard “made with AI” label that websites and apps can read inside the file. The stamp stays in screenshots and uploads. The inside label often gets stripped by websites.</p>
+      <div class="hidegrid">
+        <div>
+          <label class="fld">Picture<button id="markPick" class="btn ghost">Choose picture…</button></label>
+          <input type="file" id="markFile" accept="image/*,.bmp" hidden>
+          <p id="markInfo" class="hint"></p>
+          <label class="fld" for="markKind">What should it say?</label>
+          <select id="markKind"><option value="made">AI-generated</option><option value="edited">Edited with AI</option></select>
+          <label class="fld" for="markStyle">Stamp style</label>
+          <select id="markStyle"><option value="corner">Badge in the bottom right corner</option><option value="left">Badge in the bottom left corner</option><option value="all">Faint text across the whole picture (hard to crop out)</option></select>
+          <p><button id="markGo" class="btn" disabled>Save marked picture</button></p>
+          <p id="markOut" class="hint"></p>
+        </div>
+        <div><canvas id="markView" width="0" height="0" aria-label="Preview of the marked picture"></canvas></div>
+      </div>
+      <p class="hint">This saves a new copy and leaves your original alone. The copy doesn’t carry over the location, camera details or any signed record, so keep the original too. A determined person can still remove any mark.</p>
     </div>
   </section>
 

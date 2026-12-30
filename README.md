@@ -30,6 +30,19 @@ What it can't do:
 - It can't check signatures on some file types that use partial or streamed protection. It says so when that happens.
 - A valid signature shows who signed a file and that it hasn't changed. It doesn't show that the scene was genuine.
 
+### Every stored detail
+
+The app lists all EXIF, GPS, XMP, IPTC, colour profile and JPEG packing details, Apple's private notes and the records Samsung phones add after the picture. Entries it can't name are still listed by number.
+
+- **Cross-checks:** it compares details that are stored twice or depend on each other (shutter, lens opening, focal length, clock, GPS time, maker's notes) and reports contradictions. So far this has been tested only on made-up phone details, not on real originals.
+- **Phone AI edits:** it reads Samsung's `genAIType` and Apple's Clean Up and Image Playground labels. These follow published descriptions and have also been tested only on made-up files.
+- **Packing style:** a nearly flat custom JPEG table was found in 27 of 27 AI pictures in one set, and in 1 of 36 other JPEGs. It may only identify the website that saved them, so it is shown as a hint and never counted.
+- **No camera details doesn't mean AI.** Websites and messaging apps remove them from real photos too.
+
+### Mark as AI
+
+Adds a visible "AI-generated" or "Edited with AI" stamp and the IPTC `DigitalSourceType` label to a new copy. The copy doesn't keep the original's metadata or signed record. Any mark like this can be removed.
+
 ### Match to a camera
 
 Give it 20 to 50 original photos from one camera and it learns the sensor's flaw pattern (PRNU), then scores other pictures against it. 60 or more counts as a match. So far it has been measured only on simulated cameras: with 30 known photos, 20/20 originals matched, 18/20 pictures shrunk to 75% matched, and none of 360 wrong-camera comparisons did (highest score 24). Recent phones process photos heavily, and two of the same model can look alike, so check a second phone of that model where it matters. No match proves nothing.

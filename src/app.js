@@ -8,7 +8,7 @@
     /* steghide has no PNG support, so lossless covers become a BMP first */
     const asCover = b => { const im = XR.parseImage(b); if (im.format === 'JPEG' || im.format === 'BMP' || !im.px) return [b, im]; const c = XR.toBMP(im.px); return [c, XR.parseImage(c)]; };
     self.onmessage = async (e) => {
-      const { cmd, id, bytes, name, deep, password, payload, payName } = e.data;
+      const { cmd, id, bytes, name, deep, password, payload, payName, kind } = e.data;
       const send = (ok, data, transfer) => self.postMessage({ id, ok, data }, transfer || []);
       try {
         if (cmd === 'analyse') {
@@ -24,6 +24,8 @@
           send(true, { found: r.found, fits: r.fits, name: r.name, size: r.data && r.data.length, algo: r.algo, mode: r.mode, crcOk: r.crcOk, unsupported: r.unsupported, corrupt: r.corrupt, text: t ? XR.utf8(r.data) : null, bytes: r.data || null }, r.data ? [r.data.buffer] : []);
         } else if (cmd === 'capacity') {
           let [cover, im] = asCover(bytes), cap = 0, err = null; const format = XR.parseImage(bytes).format; try { cap = XR.steghideCapacity(cover, im); } catch (x) { err = x.message; } send(true, { cap, err, format });
+        } else if (cmd === 'label') {
+          const file = XR.labelAI(bytes, kind); send(true, { file }, [file.buffer]);
         } else if (cmd === 'embed') {
           const [cover, im] = asCover(bytes); const r = await XR.steghideEmbed(cover, im, password, payName, payload); send(true, { file: r.file, changed: r.changed, format: im.format }, [r.file.buffer]);
         } else if (cmd === 'camsize') {
@@ -48,7 +50,7 @@
   const call = (cmd, payload, onProgress, transfer) => new Promise((resolve, reject) => { const id = nextId++; pending.set(id, { resolve, reject, onProgress }); worker.postMessage({ cmd, id, ...payload }, transfer || []); });
 
   /* ---- tabs ---- */
-  $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.tab; [...$('tabs').children].forEach(x => x.classList.toggle('on', x === b)); for (const n of ['inspect', 'camera', 'hide', 'about']) $('tab-' + n).hidden = n !== t; });
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.tab; [...$('tabs').children].forEach(x => x.classList.toggle('on', x === b)); for (const n of ['inspect', 'camera', 'hide', 'mark', 'about']) $('tab-' + n).hidden = n !== t; });
 
   /* ---- file intake ---- */
   const drop = $('drop');
@@ -277,9 +279,10 @@
 
   /* exif + tech */
   function renderExif(r) {
-    $('exif').querySelector('tbody').innerHTML = r.exif.length ? r.exif.map(([k, v]) => `<tr><td class="k">${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('') : '<tr><td class="v">No camera/EXIF details are stored in this file.</td></tr>';
-    $('xmpbox').innerHTML = r.xmp ? `<h4>XMP block (editing history &amp; rights)</h4><pre class="block">${esc(r.xmp.slice(0, 6000))}</pre>` : '';
-    $('moreExif').hidden = !r.exif.length && !r.xmp;
+    const G = r.everything || [];
+    $('exif').innerHTML = G.map(g => `<h4>${esc(g.title)}</h4>${g.note ? `<p class="hint">${esc(g.note)}</p>` : ''}<div class="scroll"><table class="facts"><tbody>${g.rows.map(([k, v]) => `<tr><td class="k">${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('')}</tbody></table></div>`).join('') || '<p class="hint">No extra details are stored in this file.</p>';
+    $('xmpbox').innerHTML = r.xmp ? `<h4>The same XMP notes, as stored</h4><pre class="block">${esc(r.xmp.slice(0, 6000))}</pre>` : '';
+    $('moreExif').hidden = !G.length && !r.xmp;
   }
   function renderTech(r) {
     $('hashes').querySelector('tbody').innerHTML = Object.entries(r.hashes).filter(([, v]) => v).map(([k, v]) => `<tr><td class="k">${k}</td><td class="v" style="font-family:Geist Mono,monospace;font-size:12px">${v}</td></tr>`).join('');
@@ -322,6 +325,23 @@
   };
 
   /* ---- HIDE tab ---- */
+  /* mark a picture as AI */
+  let markPic = null, markName = '', markType = '';
+  const drawMark = () => {
+    const c = $('markView'), g = c.getContext('2d'), w = c.width = markPic.width, h = c.height = markPic.height, text = $('markKind').value === 'edited' ? 'Edited with AI' : 'AI-generated', style = $('markStyle').value; if (markType === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); } g.drawImage(markPic, 0, 0);
+    const font = s => { g.font = `600 ${s}px system-ui, sans-serif`; }; g.textBaseline = 'middle'; let s = Math.max(11, Math.round(Math.min(w, h) * .038));
+    if (style === 'all') { s = Math.max(12, Math.round(Math.min(w, h) * .055)); font(s); const step = g.measureText(text).width + s * 2.5, r = Math.hypot(w, h) / 2; g.save(); g.translate(w / 2, h / 2); g.rotate(-Math.PI / 6); g.lineWidth = Math.max(1, s / 14); g.fillStyle = 'rgba(255,255,255,.3)'; g.strokeStyle = 'rgba(0,0,0,.22)'; for (let y = -r, k = 0; y < r; y += s * 4, k++) for (let x = -r - (k % 2) * step / 2; x < r; x += step) { g.strokeText(text, x, y); g.fillText(text, x, y); } g.restore(); return; }
+    font(s); let tw = g.measureText(text).width; const most = w * .9 - s * 1.2; if (tw > most) { s = Math.max(6, s * most / tw); font(s); tw = g.measureText(text).width; } const bw = tw + s * 1.2, bh = s * 1.8, m = Math.round(s * .6), x = style === 'left' ? m : w - bw - m, y = h - bh - m; g.fillStyle = 'rgba(0,0,0,.68)'; g.beginPath(); g.roundRect(x, y, bw, bh, s * .4); g.fill(); g.fillStyle = '#fff'; g.fillText(text, x + s * .6, y + bh / 2);
+  };
+  window.claude?.hot?.snapshot?.(() => ({ kind: $('markKind').value, style: $('markStyle').value })); window.claude?.hot?.ready?.(s => { if (s && s.kind) { $('markKind').value = s.kind; $('markStyle').value = s.style; } });
+  $('markPick').onclick = () => $('markFile').click(); $('markKind').onchange = $('markStyle').onchange = () => { if (markPic) drawMark(); };
+  $('markFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; $('markOut').textContent = ''; try { markPic = await createImageBitmap(f); markName = f.name; markType = f.type === 'image/jpeg' ? 'image/jpeg' : 'image/png'; drawMark(); $('markInfo').textContent = `${f.name}, ${markPic.width} × ${markPic.height}`; $('markGo').disabled = false; } catch (x) { markPic = null; $('markGo').disabled = true; $('markView').width = $('markView').height = 0; $('markInfo').textContent = 'This browser can’t open that picture. Try a JPEG or PNG.'; } e.target.value = ''; };
+  $('markGo').onclick = async () => {
+    $('markGo').disabled = true; $('markOut').textContent = 'Saving…';
+    try { const b = await new Promise(ok => $('markView').toBlob(ok, markType, .95)); if (!b) throw Error('the picture is too large for this browser'); const d = await call('label', { bytes: new Uint8Array(await b.arrayBuffer()), kind: $('markKind').value }, null, []), out = markName.replace(/\.[^.]+$/, '') + '-marked-ai' + (markType === 'image/jpeg' ? '.jpg' : '.png'), how = await saveBytes(new Uint8Array(d.file), out); $('markOut').textContent = how === 'declined' || how === 'blocked' ? 'The picture was made but not saved. Press the button to try again.' : how === 'saved' ? `Saved ${out}.` : `${out} was sent to your browser’s downloads.`; } catch (x) { $('markOut').textContent = 'Could not mark it: ' + x.message; }
+    $('markGo').disabled = false;
+  };
+
   let hideCover = null, hideCoverName = '', hidePayload = null, hidePayloadName = '';
   const hideReady = () => { $('hideGo').disabled = !(hideCover && (hidePayload || $('hideMsg').value) && $('hidePass').value); };
   $('hidePick').onclick = () => $('hideFile').click();
