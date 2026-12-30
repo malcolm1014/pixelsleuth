@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PixelSleuth</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="PixelSleuth is a drag-and-drop tool that inspects an image for hidden files, secret messages and personal details, explained in plain language anyone can follow. It combines the jobs of the command-line tools binwalk, zsteg and steghide: it finds files tucked inside or after a picture, reads data hidden in the lowest bits of the pixels, tries common steghide passwords, and lists camera, GPS and editing metadata. Everything runs in your browser; the picture is never uploaded. A steganography and image forensics analyzer.">
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <div class="brandline">
+      <span class="dot"></span>
+      <h1>PixelSleuth</h1>
+      <span class="tag">image forensics</span>
+    </div>
+    <p class="lede">Drop in a picture. It looks for files hidden inside it, messages buried in the pixels, and personal details you might not want to share — and explains everything in plain words. Nothing leaves your computer.</p>
+    <nav class="tabs" id="tabs">
+      <button data-tab="inspect" class="on">Inspect a picture</button>
+      <button data-tab="hide">Hide a message</button>
+      <button data-tab="about">How it works</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- INSPECT -->
+  <section id="tab-inspect">
+    <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose or drop an image file">
+      <svg viewBox="0 0 48 48" class="dropicon" aria-hidden="true"><rect x="7" y="10" width="34" height="28" rx="2.5"/><circle cx="17" cy="20" r="3.4"/><path d="M11 34l9-9 6 6 6-7 6 7"/><path class="mag" d="M30 30l8 8" /><circle class="mag" cx="27" cy="27" r="6"/></svg>
+      <p class="big">Drop an image here</p>
+      <p class="sub">or <button id="pick" class="link">choose a file</button> · paste with Ctrl-V · <button id="demo" class="link">try an example</button></p>
+      <p class="formats">JPEG · PNG · GIF · BMP · WebP · HEIC · TIFF — up to ~60 megapixels</p>
+      <input type="file" id="file" accept="image/*,.bmp,.heic,.tiff,.dng" hidden>
+    </div>
+    <label class="deepline"><input type="checkbox" id="deep"> <span>Deep scan — try every bit pattern and both pixel orders. Slower, finds more, raises more false alarms.</span></label>
+
+    <div id="work" class="work" hidden>
+      <div class="bar"><div id="barfill"></div></div>
+      <p id="worktext">Reading the file…</p>
+    </div>
+
+    <div id="result" hidden>
+      <div class="layout">
+        <div class="col-main">
+          <div id="verdict" class="verdict"></div>
+          <div id="findings"></div>
+        </div>
+        <aside class="col-side">
+          <figure id="preview" class="preview" hidden><div class="imgwrap"><img id="pvimg" alt="the picture being inspected"></div><figcaption id="pvcap"></figcaption></figure>
+          <div class="panel"><h3>At a glance</h3><table id="facts" class="facts stack"><tbody></tbody></table></div>
+          <div class="panel actions">
+            <button id="copy" class="btn">Copy full report</button>
+            <button id="saveReport" class="btn ghost">Save report (.txt)</button>
+          </div>
+        </aside>
+      </div>
+
+      <details class="more" id="moreStrings"><summary>Readable text in the file <span id="strCount" class="count"></span></summary>
+        <div class="toolrow"><input id="strFilter" placeholder="Filter text…" aria-label="Filter text"><label class="mini"><input type="checkbox" id="strAll">show short &amp; repetitive</label></div>
+        <div id="strings" class="strings"></div>
+      </details>
+
+      <details class="more" id="moreMap"><summary>Map of the file — what each part is</summary>
+        <div id="filemap" class="filemap"></div>
+        <div id="maplegend" class="legend"></div>
+        <h4>Everything the signature scan matched <span class="count">(like binwalk)</span></h4>
+        <div class="scroll"><table id="sigtable" class="sig"><thead><tr><th class="name">Position</th><th>What it looks like</th><th>Verdict</th></tr></thead><tbody></tbody></table></div>
+      </details>
+
+      <details class="more" id="morePixels"><summary>Hidden-bit scan — every channel and bit tried <span class="count">(like zsteg)</span></summary>
+        <div id="bitsbox"></div>
+      </details>
+
+      <details class="more" id="moreSteg"><summary>Password-locked data (steghide)</summary>
+        <div id="stegbox"></div>
+      </details>
+
+      <details class="more" id="moreExif"><summary>All camera &amp; editing details</summary>
+        <div class="scroll"><table id="exif" class="facts"><tbody></tbody></table></div>
+        <div id="xmpbox"></div>
+      </details>
+
+      <details class="more" id="moreTech"><summary>Fingerprints &amp; data map</summary>
+        <table id="hashes" class="facts stack"><tbody></tbody></table>
+        <h4>How scrambled each part of the file is</h4>
+        <p class="hint">Tall bars mean compressed or encrypted data. A photo is usually busy; a sudden tall patch can mean something is hidden.</p>
+        <canvas id="entropy" height="90"></canvas>
+      </details>
+    </div>
+  </section>
+
+  <!-- HIDE -->
+  <section id="tab-hide" hidden>
+    <div class="panel wide">
+      <h3>Hide a message inside a picture</h3>
+      <p class="hint">This builds a file in the exact format of the steghide program, locked with your password. Keep the password: without it the message can’t be read back. Works with JPEG and BMP covers; PNG covers are saved as BMP. The picture looks unchanged.</p>
+      <div class="hidegrid">
+        <div>
+          <label class="fld">Cover picture<button id="hidePick" class="btn ghost">Choose picture…</button></label>
+          <p id="hideInfo" class="hint"></p>
+          <input type="file" id="hideFile" accept="image/*,.bmp" hidden>
+        </div>
+        <div>
+          <label class="fld" for="hideMsg">Secret message</label>
+          <textarea id="hideMsg" rows="5" placeholder="Type the message to hide, or choose a file below."></textarea>
+          <label class="fld">…or hide a whole file<button id="hidePayPick" class="btn ghost">Choose file…</button><span id="hidePayName" class="hint"></span></label>
+          <input type="file" id="hidePay" hidden>
+          <label class="fld" for="hidePass">Password</label>
+          <input type="text" id="hidePass" placeholder="A password you’ll remember" autocomplete="off">
+          <p id="hideCap" class="hint"></p>
+          <button id="hideGo" class="btn" disabled>Hide it &amp; save picture</button>
+          <p id="hideOut" class="hint"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ABOUT -->
+  <section id="tab-about" hidden>
+    <div class="panel wide prose">
+      <h3>What this tool does</h3>
+      <p>Pictures can carry more than what you see. PixelSleuth does three jobs that security investigators normally run from the command line, and puts the results in plain language:</p>
+      <div class="three">
+        <div><h4>Files inside files</h4><p>It scans every byte for the fingerprints of other files — ZIP archives, programs, PDFs, keys — tucked inside the picture or added after it ends. This is what the tool <em>binwalk</em> does.</p></div>
+        <div><h4>Bits in the pixels</h4><p>A message can be hidden by nudging pixel colours by one shade. It reads those lowest bits in every combination and looks for text, files or known tools. This is what <em>zsteg</em> does.</p></div>
+        <div><h4>Password-locked data</h4><p>The program <em>steghide</em> hides files and locks them with a password. PixelSleuth detects its work and tries a list of common passwords, and can hide messages the same way.</p></div>
+      </div>
+      <h3>Two honest limits</h3>
+      <p><strong>No alarm isn’t proof.</strong> A small, well-encrypted message can leave almost no trace. If something matters, don’t rely on any single tool.</p>
+      <p><strong>A found pattern isn’t always a secret.</strong> Heavy editing, resizing and ordinary phone features can trip the pixel checks. Each finding says how sure it is; read the ones marked “maybe” with judgement.</p>
+      <h3>Your privacy</h3>
+      <p>The picture is read inside your browser and never uploaded. You can disconnect from the internet and this page keeps working.</p>
+      <p class="credit">Built on faithful in-browser reimplementations of the open-source tools binwalk (MIT), zsteg (MIT) and steghide (GPL), tested to match the originals. PixelSleuth is free and open source.</p>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script type="application/json" id="coresrc">/*CORE*/</script>
+<script>/*APP*/</script>
+</body>
+</html>
