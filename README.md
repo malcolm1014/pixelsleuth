@@ -39,6 +39,16 @@ The app lists all EXIF, GPS, XMP, IPTC, colour profile and JPEG packing details,
 - **Packing style:** a nearly flat custom JPEG table was found in 27 of 27 AI pictures in one set, and in 1 of 36 other JPEGs. It may only identify the website that saved them, so it is shown as a hint and never counted.
 - **No camera details doesn't mean AI.** Websites and messaging apps remove them from real photos too.
 
+### Place and time
+
+If a photo has GPS, the app checks the camera clock's time zone against the longitude, and works out the sun's height, direction and expected shadows for that place and time. It also notes daylight brightness while the sun was down. All of it works offline, with no map. The tests use made-up phone details, and a match is only a clue.
+
+### Seal a photo
+
+Makes a receipt (`.seal.json`) from an original before it is posted: a SHA-256 fingerprint, a visual fingerprint and, by default, only non-private camera details. The receipt has no signature. It becomes evidence only once an outside service such as OpenTimestamps has stamped the receipt file. It shows a file existed by a certain time, not that it is genuine.
+
+The visual fingerprint was measured on 97 pictures. Web-size copies differed by at most 14 of 255, and unrelated pictures by 126 on average. Up to 16 is called the same picture. A recoloured, retouched version of one picture scored 22, so 17 to 70 is reported as "something may have changed". Small edits can go unnoticed, and cropping 10% off each edge defeats the match.
+
 ### Mark as AI
 
 Adds a visible "AI-generated" or "Edited with AI" stamp and the IPTC `DigitalSourceType` label to a new copy. The copy doesn't keep the original's metadata or signed record. Any mark like this can be removed.

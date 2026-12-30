@@ -8,7 +8,7 @@
     /* steghide has no PNG support, so lossless covers become a BMP first */
     const asCover = b => { const im = XR.parseImage(b); if (im.format === 'JPEG' || im.format === 'BMP' || !im.px) return [b, im]; const c = XR.toBMP(im.px); return [c, XR.parseImage(c)]; };
     self.onmessage = async (e) => {
-      const { cmd, id, bytes, name, deep, password, payload, payName, kind } = e.data;
+      const { cmd, id, bytes, name, deep, password, payload, payName, kind, look, full, text } = e.data;
       const send = (ok, data, transfer) => self.postMessage({ id, ok, data }, transfer || []);
       try {
         if (cmd === 'analyse') {
@@ -24,6 +24,10 @@
           send(true, { found: r.found, fits: r.fits, name: r.name, size: r.data && r.data.length, algo: r.algo, mode: r.mode, crcOk: r.crcOk, unsupported: r.unsupported, corrupt: r.corrupt, text: t ? XR.utf8(r.data) : null, bytes: r.data || null }, r.data ? [r.data.buffer] : []);
         } else if (cmd === 'capacity') {
           let [cover, im] = asCover(bytes), cap = 0, err = null; const format = XR.parseImage(bytes).format; try { cap = XR.steghideCapacity(cover, im); } catch (x) { err = x.message; } send(true, { cap, err, format });
+        } else if (cmd === 'seal') {
+          send(true, await XR.sealMake(bytes, { name, look: look && XR.lookPrint(look), full }));
+        } else if (cmd === 'sealcheck') {
+          send(true, await XR.sealCheck(text, bytes, look && XR.lookPrint(look)));
         } else if (cmd === 'label') {
           const file = XR.labelAI(bytes, kind); send(true, { file }, [file.buffer]);
         } else if (cmd === 'embed') {
@@ -50,7 +54,7 @@
   const call = (cmd, payload, onProgress, transfer) => new Promise((resolve, reject) => { const id = nextId++; pending.set(id, { resolve, reject, onProgress }); worker.postMessage({ cmd, id, ...payload }, transfer || []); });
 
   /* ---- tabs ---- */
-  $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.tab; [...$('tabs').children].forEach(x => x.classList.toggle('on', x === b)); for (const n of ['inspect', 'camera', 'hide', 'mark', 'about']) $('tab-' + n).hidden = n !== t; });
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.tab; [...$('tabs').children].forEach(x => x.classList.toggle('on', x === b)); for (const n of ['inspect', 'camera', 'hide', 'mark', 'seal', 'about']) $('tab-' + n).hidden = n !== t; });
 
   /* ---- file intake ---- */
   const drop = $('drop');
@@ -325,6 +329,20 @@
   };
 
   /* ---- HIDE tab ---- */
+  /* seal a photo */
+  const greyOf = async f => { try { const b = await createImageBitmap(f), k = Math.min(1, 1024 / Math.max(b.width, b.height)), w = Math.round(b.width * k), h = Math.round(b.height * k), p = pixelsOf(b, w, h)[0].data, data = new Float32Array(w * h); b.close(); for (let i = 0; i < data.length; i++) data[i] = .299 * p[i * 4] + .587 * p[i * 4 + 1] + .114 * p[i * 4 + 2]; return { data, w, h }; } catch (e) { return null; } };
+  let sealPic = null, chkRec = null, chkPic = null;
+  $('sealPick').onclick = () => $('sealFile').click(); $('chkRecPick').onclick = () => $('chkRec').click(); $('chkPicPick').onclick = () => $('chkPic').click();
+  $('sealFile').onchange = e => { const f = e.target.files[0]; if (!f) return; sealPic = f; $('sealInfo').textContent = `${f.name} (${XRsize(f.size)})`; $('sealOut').textContent = ''; $('sealGo').disabled = false; e.target.value = ''; };
+  $('sealGo').onclick = async () => {
+    const f = sealPic; $('sealGo').disabled = true; $('sealOut').textContent = 'Making the receipt…';
+    try { const r = await call('seal', { bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, look: await greyOf(f), full: $('sealFull').checked }), out = f.name.replace(/\.[^.]+$/, '') + '.seal.json', how = await saveBytes(new TextEncoder().encode(JSON.stringify(r, null, 2)), out); $('sealOut').textContent = how === 'declined' || how === 'blocked' ? 'The receipt was made but not saved. Press the button to try again.' : `${how === 'saved' ? `Saved ${out}.` : `${out} was sent to your browser’s downloads.`} Now get it time-stamped below.${r.visualFingerprint ? '' : ' This browser couldn’t draw the photo, so the receipt can only match the exact original file, not a posted copy.'}`; } catch (x) { $('sealOut').textContent = 'Could not seal it: ' + x.message; } $('sealGo').disabled = false;
+  };
+  const chkReady = () => { $('chkInfo').textContent = [chkRec && 'Receipt: ' + chkRec.name, chkPic && 'Picture: ' + chkPic.name].filter(Boolean).join(' · '); $('chkGo').disabled = !(chkRec && chkPic); $('chkOut').innerHTML = ''; };
+  $('chkRec').onchange = e => { chkRec = e.target.files[0] || chkRec; e.target.value = ''; chkReady(); }; $('chkPic').onchange = e => { chkPic = e.target.files[0] || chkPic; e.target.value = ''; chkReady(); };
+  const SEALED = { exact: ['Exact match', 'This is the very same file, unchanged since the receipt was made.'], looks: ['Same picture, different file', 'It looks like the sealed photo, but the file isn’t the original. That’s what you’d expect from a copy that was shrunk or re-saved online. Small edits could go unnoticed, so compare it with the original by eye.'], maybe: ['Very similar, but something may have changed', 'It resembles the sealed photo, but not as closely as a plain copy would. It may have been edited, recoloured, altered with AI, cropped or shrunk a lot. Compare it with the original by eye.'], different: ['No match', 'It doesn’t look like the sealed photo. A copy that was cropped, turned or flipped can also end up here.'], unknown: ['Not the original file', 'The two can’t be compared by looks, because one of them couldn’t be drawn.'] };
+  $('chkGo').onclick = async () => { $('chkGo').disabled = true; $('chkOut').innerHTML = '<p class="hint">Comparing…</p>'; try { const d = await call('sealcheck', { bytes: new Uint8Array(await chkPic.arrayBuffer()), text: await chkRec.text(), look: await greyOf(chkPic) }), [t, m] = SEALED[d.kind], r = d.receipt; $('chkOut').innerHTML = `<h4>${t}</h4><p>${m}</p><p class="hint">Receipt for ${esc(String(r.file.name))}. Its own clock says ${esc(String(r.madeByThisDevicesClock).slice(0, 16).replace('T', ' '))} UTC, which isn’t proof. Check the .ots file at opentimestamps.org for the real time, and to confirm the receipt wasn’t changed.${d.gap === null ? '' : ` Visual difference: ${d.gap} of 255.`}</p>`; } catch (x) { $('chkOut').innerHTML = `<p class="hint">Could not compare them: ${esc(x.message)}</p>`; } $('chkGo').disabled = false; };
+
   /* mark a picture as AI */
   let markPic = null, markName = '', markType = '';
   const drawMark = () => {

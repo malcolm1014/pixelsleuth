@@ -1538,7 +1538,7 @@ XR.strings = (b, min = 6, max = 20000) => {
   XR.everything = (d, im, { xmpText = '' } = {}) => {
     const G = [], add = (title, note, r) => { if (r && r.length) G.push({ title, note, rows: r.map(([k, v]) => [String(k), String(v)]) }); }, T = XR.exifTree(d, im);
     if (T) {
-      add('Camera and file', 'The main EXIF details.', rows(T.main, 'main')); if (T.photo) add('How the photo was taken', 'Exposure, lens and timing.', rows(T.photo, 'photo')); if (T.gps) add('Location', 'What the phone or camera recorded about where it was.', rows(T.gps, 'gps'));
+      add('Camera and file', 'The main EXIF details.', rows(T.main, 'main')); if (T.photo) add('How the photo was taken', 'Exposure, lens and timing.', rows(T.photo, 'photo')); if (T.gps) add('Location', 'What the phone or camera recorded about where it was.', rows(T.gps, 'gps')); const pc = XR.placeCheck(T); if (pc && pc.rows.length) add('Place and time check', 'Worked out from the sun’s position, with no map and no internet. Compare the shadows with the picture yourself.', pc.rows);
       if (T.notes) { const n = T.notes, r = n.list ? rows(n.list.filter(x => !(n.maker === 'Apple' && x.id === 3)), n.maker === 'Apple' ? 'apple' : '') : []; if (T.uptime && T.uptime.timescale) r.unshift(['Phone running time', `${(T.uptime.value / T.uptime.timescale / 3600).toFixed(1)} hours since it was last switched on`]); r.unshift(['Written by', n.maker || 'not named'], ['Size (bytes)', n.size]); add('Maker’s private notes', 'Written by the camera itself. Most programs can’t make these.', r); }
       if (T.thumb) add('Built-in preview', 'The tiny copy stored inside.', rows(T.thumb, 'thumb')); if (T.interop) add('Compatibility', '', rows(T.interop, 'interop'));
     }
@@ -1567,6 +1567,7 @@ XR.strings = (b, min = 6, max = 20000) => {
     const gd = /^(\d{4}):(\d\d):(\d\d)/.exec(get(g, 29) || ''), gt = get(g, 7); if (gd && Array.isArray(gt) && gt.length === 3 && gt.every(isFinite) && taken !== null) { const s = Date.UTC(gd[1], gd[2] - 1, gd[3]) + (gt[0] * 3600 + gt[1] * 60 + gt[2]) * 1e3, off = Math.abs(s - (utc === null ? taken : utc)) / 36e5; if (utc !== null && off < .25) yes('The satellite clock agrees with the camera’s clock and time zone', `${(off * 60).toFixed(1)} minutes apart`); else if (off > 48) no('The satellite date is days away from the date it was taken', `${(off / 24).toFixed(1)} days apart`); }
     if (g && Array.isArray(get(g, 2))) { const extra = [5, 6, 7, 11, 13, 17, 29, 31].filter(i => get(g, i) !== undefined).length; if (extra >= 3) yes('The location comes with the extra readings a real receiver gives', `${extra} readings, such as altitude, direction or accuracy`); else if (!extra) hm('The location has only map coordinates', 'Phones normally add altitude, time and direction. Coordinates alone are often added later by a program.'); }
     if (get(P, 0x9291)) yes('It recorded the fraction of a second', get(P, 0x9291)); const fs = get(P, 0xa300), st = get(P, 0xa301); if (fs && fs[0] === 3 && st && st[0] === 1) yes('It’s marked as photographed directly by a digital camera', 'FileSource 3, SceneType 1');
+    const pc = XR.placeCheck(T); if (pc) { R.agree.push(...pc.agree); R.clash.push(...pc.clash); R.odd.push(...pc.odd); }
     if (own === 'Apple' && /iphone|ipad/i.test(get(T.main, 0x110) || '') && !n) hm('It names an Apple device but has none of Apple’s private notes', 'The Camera app writes them. Other apps, some conversions and typed-in details don’t have them.');
     if (P.length < 6) hm('It names a camera but says very little else', `${P.length} photo details. A camera normally writes 20 or more.`); const k = XR.packing(d, im);
     if (k && k.jfifFirst) hm('The file starts the way programs write it, not most cameras', 'A JFIF block comes before the camera details'); return R;
@@ -1582,6 +1583,58 @@ XR.strings = (b, min = 6, max = 20000) => {
     if (d[0] === 0xff && d[1] === 0xd8) { const b = t.encode('http://ns.adobe.com/xap/1.0/\0' + xmp), at = d[2] === 0xff && d[3] === 0xe0 ? 4 + XR.u16be(d, 4) : 2, n = b.length + 2; return XR.concat([d.subarray(0, at), new Uint8Array([0xff, 0xe1, n >> 8, n & 255]), b, d.subarray(at)]); }
     if (XR.startsWith(d, '\x89PNG\r\n\x1a\n')) { const b = t.encode('iTXtXML:com.adobe.xmp\0\0\0\0\0' + xmp), four = v => new Uint8Array([v >>> 24, v >>> 16 & 255, v >>> 8 & 255, v & 255]); return XR.concat([d.subarray(0, 33), four(b.length - 4), b, four(XR.crc32(b) >>> 0), d.subarray(33)]); }
     throw Error('Only JPEG and PNG pictures can be labelled');
+  };
+}
+
+/* Does the recorded place fit the recorded time? Works offline: it uses the sun's position and the time zone, not a map.
+   A match is only a clue, because a careful person can type in a believable place and time. */
+{
+  const R = Math.PI / 180, get = (l, id) => { const f = l && l.find(x => x.id === id); return f ? f.v : undefined; };
+  /* Where the sun was. Good to a fraction of a degree. Direction is degrees clockwise from north. */
+  XR.sun = (ms, lat, lon) => {
+    const n = ms / 864e5 - 10957.5, g = (357.529 + .98560028 * n) * R, L = (280.459 + .98564736 * n + 1.915 * Math.sin(g) + .02 * Math.sin(2 * g)) * R, e = (23.439 - 3.6e-7 * n) * R, ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L)), H = ((18.697374558 + 24.06570982441908 * n) * 15 + lon) * R - ra, p = lat * R;
+    return { height: Math.asin(Math.sin(p) * Math.sin(dec) + Math.cos(p) * Math.cos(dec) * Math.cos(H)) / R, direction: (Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(p) - Math.sin(p) * Math.cos(H)) / R + 360) % 360 };
+  };
+  const WAY = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'], way = d => WAY[Math.round(d / 45) % 8], hm = h => `UTC${h < 0 ? '−' : '+'}${Math.floor(Math.abs(h))}${Math.abs(h) % 1 ? ':' + String(Math.round(Math.abs(h) % 1 * 60)).padStart(2, 0) : ''}`;
+  XR.placeCheck = T => {
+    if (!T || !T.gps) return null; const g = T.gps, P = T.photo || [], dms = (v, side, neg) => Array.isArray(v) && v.length === 3 && v.every(isFinite) ? (v[0] + v[1] / 60 + v[2] / 3600) * (String(side || '').toUpperCase().startsWith(neg) ? -1 : 1) : NaN, lat = dms(get(g, 2), get(g, 1), 'S'), lon = dms(get(g, 4), get(g, 3), 'W');
+    if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180) || !lat && !lon) return null;
+    const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(get(P, 0x9003) || ''), taken = m ? Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5], m[6]) : null, z = /^([+-])(\d\d):(\d\d)/.exec(get(P, 0x9011) || get(P, 0x9010) || ''), gd = /^(\d{4}):(\d\d):(\d\d)/.exec(get(g, 29) || ''), gt = get(g, 7), sat = gd && Array.isArray(gt) && gt.length === 3 && gt.every(isFinite) ? Date.UTC(gd[1], gd[2] - 1, gd[3]) + (gt[0] * 3600 + gt[1] * 60 + gt[2]) * 1e3 : null;
+    let zone = z ? (z[1] === '-' ? -1 : 1) * (+z[2] + z[3] / 60) : null, guessed = false; if (zone === null && taken !== null && sat !== null) { const d = Math.round((taken - sat) / 9e5) / 4; if (Math.abs(d) <= 14) { zone = d; guessed = true; } }
+    const utc = taken !== null && z ? taken - zone * 36e5 : sat, out = { lat, lon, zone, rows: [], agree: [], clash: [], odd: [] };
+    if (zone !== null) { const natural = lon / 15, gap = ((zone - natural + 36) % 24 + 24) % 24 - 12, tech = `clock ${hm(zone)}${guessed ? ' (worked out from GPS time)' : ''}; the sun at that longitude keeps ${hm(Math.round(natural * 4) / 4)}`; out.rows.push(['Camera clock’s time zone', hm(zone)], ['Time zone expected there', `about ${hm(Math.round(natural))}, give or take 3 hours`]); Math.abs(gap) > 4 ? out.clash.push({ text: 'The camera clock’s time zone doesn’t fit the place on the map', tech }) : out.agree.push({ text: 'The camera clock’s time zone fits the place on the map', tech }); }
+    if (utc !== null) {
+      const s = XR.sun(utc, lat, lon), up = s.height > .5; out.sun = s; out.rows.push(['The sun then and there', up ? `${Math.round(s.height)}° above the horizon, in the ${way(s.direction)}` : s.height > -.9 ? 'on the horizon' : s.height > -6 ? 'just below the horizon (twilight)' : 'down (night)']);
+      if (up) out.rows.push(['Shadows should point', `${way(s.direction + 180)} (${Math.round((s.direction + 180) % 360)}°)`], ['Shadow length on flat ground', s.height < 3 ? 'very long' : `about ${(1 / Math.tan(s.height * R)).toFixed(1)} times the object’s height`]);
+      const num = id => { const v = get(P, id); return typeof v === 'number' && v > 0 && isFinite(v) ? v : 0; }, isoV = get(P, 0x8827), iso = Array.isArray(isoV) ? isoV[0] : num(0x8827), t = num(0x829a), f = num(0x829d), flash = get(P, 0x9209) & 1;
+      if (t && f && iso > 0 && !flash) { const light = 2 * Math.log2(f) - Math.log2(t) - Math.log2(iso / 100); out.light = light; out.rows.push(['Brightness the camera metered', `${light.toFixed(1)} (${light >= 12 ? 'like daylight' : light >= 8 ? 'like shade or a bright room' : light >= 4 ? 'like indoors' : 'dark'})`]); const tech = `light value ${light.toFixed(1)}; sun ${s.height.toFixed(0)}°`; if (light >= 12.5 && s.height < -6) out.odd.push({ text: 'It was as bright as daylight, but the sun was down at that place and time', tech: tech + '. The time or place may be wrong. Photos of the moon, stage lights or bright screens can also do this.' }); else if (light >= 12 && s.height > 3) out.agree.push({ text: 'The scene was as bright as daylight, and the sun was up', tech }); }
+    } return out;
+  };
+}
+
+/* Seal a photo: a receipt that ties a file's exact and visual fingerprints to its details before a website strips them.
+   XR.lookPrint(grey) -> 64 hex digits that survive shrinking and re-saving. XR.sealMake(...) -> receipt. XR.sealCheck(...) -> result.
+   A receipt has no signature. It becomes evidence only when an outside service has time-stamped the receipt file. */
+{
+  const N = 32, K = 16, C = Array.from({ length: K }, (_, u) => Float64Array.from({ length: N }, (_, x) => Math.cos((2 * x + 1) * u * Math.PI / (2 * N))));
+  XR.lookPrint = ({ data, w, h, stride = w }) => {
+    const sum = new Float64Array(N * N), cnt = new Float64Array(N * N); if (w < N || h < N) return null; for (let y = 0; y < h; y++) { const r = Math.floor(y * N / h) * N; for (let x = 0; x < w; x++) { const i = r + Math.floor(x * N / w); sum[i] += data[y * stride + x]; cnt[i]++; } } for (let i = 0; i < sum.length; i++) sum[i] /= cnt[i];
+    const co = []; for (let v = 0; v < K; v++) for (let u = 0; u < K; u++) { let t = 0; for (let y = 0; y < N; y++) { let a = 0; for (let x = 0; x < N; x++) a += sum[y * N + x] * C[u][x]; t += a * C[v][y]; } co.push(t); }
+    if (Math.max(...co.slice(1).map(Math.abs)) < 200) return null; /* a blank picture has nothing to compare */
+    const mid = co.slice(1).sort((a, b) => a - b)[127]; let s = ''; for (let i = 0; i < 256; i += 4) s += ((i && co[i] > mid ? 8 : 0) | (co[i + 1] > mid ? 4 : 0) | (co[i + 2] > mid ? 2 : 0) | (co[i + 3] > mid ? 1 : 0)).toString(16); return s;
+  };
+  XR.lookGap = (a, b) => { let n = 0; for (let i = 0; i < 64; i++) for (let v = parseInt(a[i], 16) ^ parseInt(b[i], 16); v; v &= v - 1) n++; return n; };
+  const sha = async d => XR.hex(new Uint8Array(await crypto.subtle.digest('SHA-256', d)));
+  const SAFE = new Set(['Camera maker', 'Camera model', 'Software', 'Shutter time (s)', 'F-number', 'ISO', 'Taken', 'Focal length (mm)', 'Focal length, 35 mm equivalent', 'Lens model', 'Flash']);
+  XR.sealMake = async (d, { name = '', look = null, full = false, now = Date.now() } = {}) => {
+    const im = XR.parseImage(d); if (im.format === 'unknown') throw Error('That file isn’t a picture this app knows'); const rep = (await XR.origin({ d, im, name: '', ex: im.exif ? XR.readExif(d, im.exif) : null, x: im.xmp ? XR.readXmp(im.xmp) : {}, xmpText: im.xmp || '', now })).verdict, all = XR.everything(d, im, { xmpText: im.xmp || '' }), det = {};
+    for (const g of all) for (const [k, v] of g.rows) if (full ? g.title !== 'How the file was packed' : SAFE.has(k) && /^(Camera and file|How the photo was taken)$/.test(g.title)) (det[g.title] = det[g.title] || {})[k] = v;
+    return { type: 'PixelSleuth seal', version: 1, madeByThisDevicesClock: new Date(now).toISOString(), file: { name, bytes: d.length, format: im.format, width: im.width, height: im.height, sha256: await sha(d) }, visualFingerprint: look, privateDetails: full ? 'included' : 'left out of this receipt; the exact fingerprint still covers them inside the original', details: det, originCheck: rep.title, note: 'This receipt proves nothing until an outside service time-stamps it. Then it shows the original file existed by that time. It does not show the picture is genuine.' };
+  };
+  XR.sealCheck = async (text, d, look) => {
+    let r; try { r = JSON.parse(text); } catch (e) { } if (!r || r.type !== 'PixelSleuth seal' || !r.file || !/^[0-9a-f]{64}$/.test(r.file.sha256)) throw Error('That isn’t a PixelSleuth receipt'); const same = await sha(d) === r.file.sha256, ok = typeof r.visualFingerprint === 'string' && /^[0-9a-f]{64}$/.test(r.visualFingerprint), gap = ok && look ? XR.lookGap(look, r.visualFingerprint) : null;
+    /* Measured on 97 pictures: web-size copies differ by 14 at most, very small ones by 26, and a recoloured, retouched version by 22. */
+    return { kind: same ? 'exact' : gap === null ? 'unknown' : gap <= 16 ? 'looks' : gap <= 70 ? 'maybe' : 'different', gap, receipt: r };
   };
 }
 

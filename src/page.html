@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>PixelSleuth</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="claude:search" content="PixelSleuth is a drag-and-drop tool that inspects an image for hidden files, secret messages and personal details, explained in plain language anyone can follow. It combines the jobs of the command-line tools binwalk, zsteg and steghide: it finds files tucked inside or after a picture, reads data hidden in the lowest bits of the pixels, tries common steghide passwords, and lists camera, GPS and editing metadata. It also checks for signs of AI and can stamp a picture as AI-made. Everything runs in your browser; the picture is never uploaded. A steganography and image forensics analyzer.">
+<meta name="claude:search" content="PixelSleuth is a drag-and-drop tool that inspects an image for hidden files, secret messages and personal details, explained in plain language anyone can follow. It combines the jobs of the command-line tools binwalk, zsteg and steghide: it finds files tucked inside or after a picture, reads data hidden in the lowest bits of the pixels, tries common steghide passwords, and lists camera, GPS and editing metadata. It also checks for signs of AI can stamp a picture as AI-made, and can make a receipt that seals a photo before it is posted. Everything runs in your browser; the picture is never uploaded. A steganography and image forensics analyzer.">
 <style>/*STYLE*/</style>
 </head>
 <body>
@@ -21,6 +21,7 @@
       <button data-tab="camera">Match to a camera</button>
       <button data-tab="hide">Hide a message</button>
       <button data-tab="mark">Mark as AI</button>
+      <button data-tab="seal">Seal a photo</button>
       <button data-tab="about">How it works</button>
     </nav>
   </div>
@@ -173,6 +174,38 @@
         <div><canvas id="markView" width="0" height="0" aria-label="Preview of the marked picture"></canvas></div>
       </div>
       <p class="hint">This saves a new copy and leaves your original alone. The copy doesn’t carry over the location, camera details or any signed record, so keep the original too. A determined person can still remove any mark.</p>
+    </div>
+  </section>
+
+  <!-- SEAL -->
+  <section id="tab-seal" hidden>
+    <div class="panel wide">
+      <h3>Seal a photo before you post it</h3>
+      <p class="hint">Websites strip the details out of photos. A seal is a small receipt you make first, from the original. Later it can show that you had this exact photo, and match it to the shrunken copy online.</p>
+      <div class="hidegrid">
+        <div>
+          <h4>1. Make the receipt</h4>
+          <label class="fld">Original photo<button id="sealPick" class="btn ghost">Choose photo…</button></label>
+          <input type="file" id="sealFile" accept="image/*,.bmp,.heic,.tiff,.dng" hidden>
+          <p id="sealInfo" class="hint"></p>
+          <label class="tick"><input type="checkbox" id="sealFull"> Include private details such as location and serial numbers</label>
+          <p class="hint">Leave this off if you may share the receipt. The location stays safe inside your original, and the receipt still covers it.</p>
+          <p><button id="sealGo" class="btn" disabled>Save receipt</button></p>
+          <p id="sealOut" class="hint"></p>
+          <h4>2. Get it time-stamped</h4>
+          <p class="hint">Your own clock isn’t proof, because anyone can change it. Go to <a href="https://opentimestamps.org" target="_blank" rel="noopener">opentimestamps.org</a> and drop in the <strong>receipt</strong>, not the photo. The site says it works out the fingerprint in your browser. It’s free, needs no account, and gives you a proof file ending in .ots. The proof can take a while to be final.</p>
+          <p class="hint"><strong>Keep three files together, unchanged:</strong> the original photo, the receipt and the .ots file.</p>
+        </div>
+        <div>
+          <h4>Check a picture against a receipt</h4>
+          <label class="fld">Receipt<button id="chkRecPick" class="btn ghost">Choose receipt…</button></label><input type="file" id="chkRec" accept=".json,application/json" hidden>
+          <label class="fld">Picture<button id="chkPicPick" class="btn ghost">Choose picture…</button></label><input type="file" id="chkPic" accept="image/*,.bmp,.heic,.tiff,.dng" hidden>
+          <p id="chkInfo" class="hint"></p>
+          <p><button id="chkGo" class="btn" disabled>Compare</button></p>
+          <div id="chkOut" aria-live="polite"></div>
+        </div>
+      </div>
+      <p class="hint">A seal shows a file existed by a certain time and hasn’t changed since. It can’t show the photo is genuine: an AI picture can be sealed too.</p>
     </div>
   </section>
 
