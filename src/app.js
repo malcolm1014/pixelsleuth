@@ -121,9 +121,9 @@
   const saveBytes = async (bytes, name) => {
     const filename = String(name || 'file').replace(/[\\/]/g, '_');
     const d = await getDownloads();
-    if (d) { try { await d.save({ filename, data: bytes }); toast('Saved ' + filename); return; } catch (e) { if (e && /declin|cancel/i.test(e.message || '')) return; } }
+    if (d) { try { await d.save({ filename, data: bytes }); toast('Saved ' + filename); return 'saved'; } catch (e) { if (e && /declin|cancel/i.test(e.message || '')) { toast('Not saved'); return 'declined'; } } }
     // fallback for the standalone/app build, where downloads isn't mediated
-    try { const u = URL.createObjectURL(new Blob([bytes])); const a = document.createElement('a'); a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); toast('Saved ' + filename); } catch (e) { toast('This viewer blocked the download.'); }
+    try { const u = URL.createObjectURL(new Blob([bytes])); const a = document.createElement('a'); a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); toast('Sent ' + filename + ' to your browser’s downloads'); return 'sent'; /* the browser never tells a page whether it kept the file */ } catch (e) { toast('This viewer blocked the download.'); return 'blocked'; }
   };
   const save = (i, fallbackName) => { const b = currentBlobs[i]; if (b) saveBytes(b.bytes, b.name || fallbackName || 'file'); };
 
@@ -254,8 +254,8 @@
       const d = await call('embed', { bytes: hideCover.slice(), name: hideCoverName, password: $('hidePass').value, payName, payload: payload.slice() }, null, []);
       const base = hideCoverName.replace(/\.[^.]+$/, ''), isJpg = d.format === 'JPEG', out = new Uint8Array(d.file);
       const outName = base + '-hidden.' + (isJpg ? 'jpg' : 'bmp');
-      saveBytes(out, outName);
-      $('hideOut').innerHTML = `Saved <strong>${esc(outName)}</strong>. It changed ${d.changed} pixel values. Keep your password — the message can only be read back with it (open the saved file in the Inspect tab and type the password under “Password-locked data”).`;
+      const how = await saveBytes(out, outName);
+      if (how === 'declined' || how === 'blocked') $('hideOut').textContent = 'The picture was made but not saved. Press the button to try again.'; else $('hideOut').innerHTML = `${how === 'saved' ? `Saved <strong>${esc(outName)}</strong>.` : `<strong>${esc(outName)}</strong> was sent to your browser’s downloads. If it isn’t there, the browser blocked it: allow downloads for this page and press the button again.`} It changed ${d.changed} pixel values. Keep your password — the message can only be read back with it (open the saved file in the Inspect tab and type the password under “Password-locked data”).`;
     } catch (x) { $('hideOut').textContent = 'Could not hide it: ' + x.message; }
     $('hideGo').disabled = false;
   };

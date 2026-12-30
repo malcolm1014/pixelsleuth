@@ -2,6 +2,12 @@
    Based on the behaviour of zsteg (MIT, Andrey "Zed" Zaikin). */
 {
   const PRINT = c => c >= 32 && c < 127 || c === 9 || c === 10 || c === 13;
+  /* Length in bytes of the readable character at i, or 0. Besides plain ASCII it accepts accented Latin letters and typographic
+     punctuation in UTF-8, so a message isn't cut off at the first "é" or long dash. */
+  const charLen = (d, i) => { const a = d[i], b = d[i + 1], c = d[i + 2]; if (PRINT(a)) return 1; if (a === 0xc2 && b >= 0xa1 && b < 0xc0 || a >= 0xc3 && a <= 0xc9 && b >= 0x80 && b < 0xc0) return 2; return a === 0xe2 && (b === 0x80 && c >= 0x90 && c <= 0xa6 || b === 0x82 && c === 0xac) ? 3 : 0; };
+  const textEnd = (d, i) => { let n; while (i < d.length && (n = charLen(d, i))) i += n; return i; };
+  const unaccent = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x00-\x7f]/g, '~'); /* for scoring only */
+  const mostlyPlain = t => (t.match(/[^\x00-\x7f]/g) || []).length <= t.length * .25;
   let sieve = new Uint8Array(0);
   const primes = n => { if (sieve.length <= n) { sieve = new Uint8Array(n + 1).fill(1); sieve[0] = sieve[1] = 0; for (let i = 2; i * i <= n; i++) if (sieve[i]) for (let j = i * i; j <= n; j += i) sieve[j] = 0; } return sieve; };
   const bitList = (n, mask) => { const a = []; for (let i = 15; i >= 0; i--) if (mask ? mask >> i & 1 : i < n) a.push(i); return a; };
@@ -70,15 +76,15 @@
     const os = XR.indexOf(d, 'OPENSTEGO'); if (os >= 0) { const o = os + 9; return { kind: 'tool', conf: 3, tool: 'OpenStego', offset: os, size: XR.u32le(d, o + 1), encrypted: d[o + 8] === 1, name: XR.latin1(d, o + 9, o + 9 + d[o + 6]) }; }
     if (ctx.extra && !d[0] && !d[1] && d[3] === 0xed && d[4] === 0xcd && d[5] === 1) return { kind: 'tool', conf: 3, tool: 'Camouflage', offset: 0, size: XR.u32le(d, 0x1a) };
     if (ctx.wb) { const w = wbstego(d, ctx.im, ctx.usual); if (w && w.conf >= 2) return { kind: 'tool', offset: 0, ...w }; if (w) ctx.weakWb = w; }
-    let e = 0; while (e < d.length && PRINT(d[e])) e++; const all = e === d.length;
-    if (all) { const t = XR.latin1(d); const c = XR.textConfidence(t); if (c || ctx.extra) return { kind: 'text', conf: ctx.extra ? Math.max(2, c) : c, offset: 0, text: t }; }
+    const all = textEnd(d, 0) === d.length;
+    if (all) { const t = XR.utf8(d); const c = mostlyPlain(t) ? XR.textConfidence(unaccent(t)) : 0; if (c || ctx.extra) return { kind: 'text', conf: ctx.extra ? Math.max(2, c) : c, offset: 0, text: t }; }
     const f = XR.identify(d); if (f && !/^Unix path|^HTML document (header|footer)$|^Copyright/i.test(f.description)) { const n = f.sig.sig ? f.sig.sig.length : 2; const zip = /^zlib|^gzip|^lzma/i.test(f.description); return { kind: 'file', conf: zip ? 2 : /portable \(PE\)|^PC bitmap, Windows 3.x format,.*\d x \d+ x (1|4|8|24|32)$/.test(f.description) ? 3 : n >= 4 ? 3 : n === 3 ? 2 : 1, offset: 0, what: f.description }; }
     for (let i = d.indexOf(0x78); i >= 0 && i < d.length - 2; i = d.indexOf(0x78, i + 1)) if ([0x9c, 0xda, 1].includes(d[i + 1])) { const z = XR.inflateZlib(d, i, { maxOut: 1 << 16 }); if (z.status !== 'bad' && z.out.length >= 4) { const inner = XR.identify(z.out), tx = Array.from(z.out.subarray(0, 64)).every(PRINT); if (z.status === 'ok' || inner || tx && z.out.length > 12) return { kind: 'zlib', conf: 3, offset: i, what: inner ? inner.description : 'compressed data', preview: XR.latin1(z.out, 0, 80) }; } }
-    let best = null; for (let i = 0; i < d.length; i++) { let j = i; while (j < d.length && PRINT(d[j])) j++; if (j - i >= 8) { const t = XR.latin1(d, i, j), c = XR.textConfidence(t); if (!best || c > best.conf) best = { kind: 'text', conf: c, offset: i, text: t }; } i = j; } return best && best.conf ? best : null;
+    let best = null; for (let i = 0; i < d.length; i++) { const j = textEnd(d, i); if (j - i >= 8) { const t = XR.utf8(d.subarray(i, j)), c = mostlyPlain(t) ? XR.textConfidence(unaccent(t)) : 0; if (!best || c > best.conf) best = { kind: 'text', conf: c, offset: i, text: t }; } i = j; } return best && best.conf ? best : null;
   };
 
   XR.scanBits = (d, im, opt = {}) => {
-    const out = [], seen = new Set(), add = (data, title, ctx, spec) => { const key = XR.latin1(data, 0, Math.min(4096, data.length)); if (!data.length || seen.has(key)) return; seen.add(key); const r = XR.judge(data, ctx); const usual = spec && !spec.prime && /^(xy|xY|bY)$/.test(spec.order), fine = spec && (spec.bits === 1 || spec.mask <= 2); if (r && r.kind === 'text' && spec && !(fine && (usual && !spec.mask || r.text.length >= 20))) { if (!XR.looksWritten(r.text, spec.bits > 4 || spec.mask > 8)) r.conf = Math.min(1, r.conf); } if (r && r.kind === 'text' && r.conf === 2 && r.text.length >= 16 && XR.looksWritten(r.text, true)) r.conf = 3; if (r) out.push({ ...r, id: title, spec, where: ctx.where, bytes: spec ? null : data }); else if (ctx.always) out.push({ kind: 'raw', conf: ctx.always, id: title, where: ctx.where, bytes: data, offset: 0 }); };
+    const out = [], seen = new Set(), add = (data, title, ctx, spec) => { const key = XR.latin1(data, 0, Math.min(4096, data.length)); if (!data.length || seen.has(key)) return; seen.add(key); const r = XR.judge(data, ctx); const usual = spec && !spec.prime && /^(xy|xY|bY)$/.test(spec.order), fine = spec && (spec.bits === 1 || spec.mask <= 2); if (r && r.kind === 'text' && spec && !(fine && (usual && !spec.mask || r.text.length >= 20))) { if (!XR.looksWritten(unaccent(r.text), spec.bits > 4 || spec.mask > 8)) r.conf = Math.min(1, r.conf); } if (r && r.kind === 'text' && r.conf === 2 && r.text.length >= 16 && XR.looksWritten(unaccent(r.text), true)) r.conf = 3; if (r) out.push({ ...r, id: title, spec, where: ctx.where, bytes: spec ? null : data }); else if (ctx.always) out.push({ kind: 'raw', conf: ctx.always, id: title, where: ctx.where, bytes: data, offset: 0 }); };
     im.bytes = d;
     for (const x of im.extra) add(x.data, x.name, { extra: true, where: x.why, always: 2 });
     (im.chunks || []).forEach((c, i) => { if (c.end - c.start < 5 || /^(IDAT|IHDR|IEND|tEXt|zTXt|iTXt|eXIf|iCCP|fdAT|caBX)$/.test(c.type)) return; const known = /^(PLTE|tRNS|pHYs|gAMA|cHRM|sRGB|sBIT|bKGD|hIST|tIME|acTL|fcTL|sPLT|cICP|mDCV|cLLI)$/.test(c.type); const b = d.slice(c.start, c.end), r = XR.judge(b, {}); if (r && (r.conf === 3 || !known && r.conf > 1)) add(b, `chunk:${i}:${c.type}`, { where: `inside the ${c.type} block` }); else if (!known) out.push({ kind: 'raw', conf: 1, id: `chunk:${i}:${c.type}`, where: `inside a non-standard "${c.type}" block`, bytes: b, offset: 0 }); });
@@ -97,9 +103,9 @@
   /* Everything a hit contains, not only its first 256 bytes. */
   XR.recover = (d, im, hit) => {
     im.bytes = d;
-    if (hit.spec && hit.kind === 'text') for (let limit = 4096; ; limit *= 8) { const b = XR.extractBits(im, { ...hit.spec, keepZeros: true, limit }); let e = hit.offset; while (e < b.length && PRINT(b[e])) e++; if (e < b.length || b.length < limit) return b.subarray(hit.offset, e); } /* read only as far as the message goes */
+    if (hit.spec && hit.kind === 'text') for (let limit = 4096; ; limit *= 8) { const b = XR.extractBits(im, { ...hit.spec, keepZeros: true, limit }); const e = textEnd(b, hit.offset); if (e < b.length - 3 || b.length < limit) return b.subarray(hit.offset, e); } /* read only as far as the message goes */
     let b = hit.spec ? XR.extractBits(im, { ...hit.spec, keepZeros: true }) : hit.bytes; if (hit.kind === 'raw' || !b) return b;
-    if (hit.kind === 'text') { let e = hit.offset; while (e < b.length && PRINT(b[e])) e++; return b.subarray(hit.offset, e); }
+    if (hit.kind === 'text') return b.subarray(hit.offset, textEnd(b, hit.offset));
     if (hit.kind === 'zlib') return XR.inflateZlib(b, hit.offset).out;
     if (hit.tool === 'wbStego' && !hit.enc && !hit.mix) { const n = hit.size, av = im.format === 'BMP' ? im.imagedata.length >> 3 : 3 * im.width * (im.height >> 3); if (!hit.even) return b.subarray(6, 3 + n); const sp = av / (n + 5) - 1, o = []; let er = 0; for (let i = 6; i < b.length && o.length < n; i++) if (er < 1) { o.push(b[i]); er += sp; } else er--; return Uint8Array.from(o.slice(3)); }
     if (hit.kind === 'file') { const n = XR.fileSize(b, 0); if (n) return b.subarray(0, n); } return b.subarray(hit.offset);
