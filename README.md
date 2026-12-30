@@ -17,12 +17,14 @@ PixelSleuth separates **proof** from **clues**.
 
 - **Proof:** Content Credentials (C2PA). It checks the signature, every signed part, the match with the picture, the trusted timestamp and the certificate chain, all offline. The official C2PA trust list and the older, frozen one are built in and are reported separately.
 - **Clues:** AI labels and generator settings, invisible watermarks written by the open-source `invisible-watermark` library (Stable Diffusion, SDXL, FLUX), whether camera details agree with each other and with the built-in preview, traces of an earlier JPEG save, editing programs, and stamps left by websites.
+- **Corner logos:** the see-through star Gemini prints and the five coloured squares DALL·E 2 used. The star check found 71 of 80 pictures stamped for testing and one real Gemini picture, with no false hits on 476 others. It can't see a white star on a white background. The DALL·E 2 check has only been tried on made-up examples.
+- **China's AI label** is read as made with AI, possibly AI or suspected AI. Only the first counts as strong.
 - **X-ray views** show re-save differences, grain, edges, lowest bits and colour. They never affect the result.
 
 What it can't do:
 
 - It doesn't judge from how a picture looks. With no evidence left in the file, the answer is "can't tell".
-- It can't read SynthID and similar private watermarks. It only reports them when a signed record mentions them.
+- It can't read SynthID and similar private watermarks. It reports them when a signed record mentions them, and links to Google's own checker, where you would upload the picture yourself.
 - Invisible watermarks are usually lost when a picture is saved as a JPEG at quality 80 or below.
 - An earlier JPEG save is found only when the later save used a higher quality, and can be missed in small or very smooth pictures.
 - It can't check signatures on some file types that use partial or streamed protection. It says so when that happens.

@@ -164,7 +164,7 @@
       </div>
       <h3>Where a picture came from</h3>
       <p>Some cameras and AI tools sign the pictures they make, using a system called Content Credentials. PixelSleuth checks that signature, checks the picture still matches it, and checks the signer against the official trust list. That is the only thing it calls <strong>proof</strong>.</p>
-      <p>Everything else is a clue, and each one is marked strong or weak: labels and settings left by AI tools, invisible watermarks from Stable Diffusion and FLUX, camera details that do or don’t fit together, traces of earlier saves, and stamps left by websites.</p>
+      <p>Everything else is a clue, and each one is marked strong or weak: labels and settings left by AI tools, invisible watermarks from Stable Diffusion and FLUX, the logos Gemini and DALL·E 2 print in the corner, camera details that do or don’t fit together, traces of earlier saves, and stamps left by websites.</p>
       <p><strong>“Can’t tell” is a real answer.</strong> Websites and messaging apps strip this evidence from almost everything. PixelSleuth doesn’t guess from how a picture looks, because that gets real photos wrongly called fake.</p>
       <p><strong>A real photo can still mislead.</strong> A signature shows who made a file and that it hasn’t changed. It can’t show that the scene was genuine or the caption is true.</p>
       <h3>Matching a picture to a camera</h3>
@@ -174,6 +174,7 @@
       <p><strong>A found pattern isn’t always a secret.</strong> Heavy editing, resizing and ordinary phone features can trip the pixel checks. Each finding says how sure it is; read the ones marked “maybe” with judgement.</p>
       <h3>Your privacy</h3>
       <p>The picture is read inside your browser and never uploaded. You can disconnect from the internet and this page keeps working.</p>
+      <p>The one exception is Google’s SynthID checker. PixelSleuth only links to it, and nothing is sent unless you upload the picture there yourself.</p>
       <p class="credit">Built on faithful in-browser reimplementations of the open-source tools binwalk (MIT), zsteg (MIT) and steghide (GPL), tested to match the originals. PixelSleuth is free and open source.</p>
     </div>
   </section>
